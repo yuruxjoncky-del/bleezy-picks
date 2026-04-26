@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Bleezy Picks AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      background: #0a0a0a;
+      color: white;
+      font-family: Arial;
+      margin: 0;
+    }
+
+    header {
+      text-align: center;
+      padding: 15px;
+      font-size: 20px;
+      background: black;
+    }
+
+    .board {
+      padding: 15px;
+    }
+
+    .card {
+      background: #151515;
+      padding: 15px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>🔥 Bleezy Picks AI</header>
+
+<div class="board" id="board"></div>
+
+<script>
+
+function roundLine(num) {
+  return Math.round(num * 2) / 2;
+}
+
+function getVariance(arr) {
+  let avg = arr.reduce((a,b)=>a+b,0) / arr.length;
+  let variance = arr.reduce((a,b)=>a + Math.pow(b - avg, 2), 0) / arr.length;
+  return Math.sqrt(variance);
+}
+
+async function loadBoard() {
+  document.getElementById("board").innerHTML = "Loading picks...";
+
+  const res = await fetch("https://www.balldontlie.io/api/v1/players?per_page=20");
+  const players = await res.json();
+
+  let picks = [];
+
+  for (let p of players.data) {
+    try {
+      const statsRes = await fetch(`https://www.balldontlie.io/api/v1/stats?player_ids[]=${p.id}&per_page=5`);
+      const stats = await statsRes.json();
+
+      if (stats.data.length < 5) continue;
+
+      let ptsArr = [];
+      let minArr = [];
+      let fgaArr = [];
+
+      stats.data.forEach(g => {
+        ptsArr.push(g.pts);
+        minArr.push(parseInt(g.min) || 0);
+        fgaArr.push(g.fga);
+      });
+
+      let avgPts = ptsArr.reduce((a,b)=>a+b,0)/5;
+      let avgMin = minArr.reduce((a,b)=>a+b,0)/5;
+      let avgFGA = fgaArr.reduce((a,b)=>a+b,0)/5;
+
+      let variance = getVariance(ptsArr);
+
+      if (avgMin < 28) continue;
+      if (avgFGA < 10) continue;
+      if (variance > 8) continue;
+
+      let line = roundLine(avgPts + (Math.random() * 2 - 1));
+
+      let edge =
+        (avgPts - line)
+        + ((10 - variance) * 0.5)
+        + (avgFGA * 0.1);
+
+      picks.push({
+        name: p.first_name + " " + p.last_name,
+        avg: avgPts,
+        line: line,
+        edge: edge.toFixed(2),
+        pick: avgPts > line ? "OVER" : "UNDER"
+      });
+
+    } catch {
+      continue;
+    }
+  }
+
+  picks.sort((a,b)=>b.edge - a.edge);
+
+  let html = "<h3>🔥 Best Picks</h3>";
+
+  picks.slice(0, 5).forEach(p => {
+    html += `
+      <div class="card">
+        <strong>${p.name}</strong>
+        <div>${p.pick} ${p.line} PTS</div>
+        <div>Avg: ${p.avg.toFixed(1)}</div>
+        <div>EDGE: ${p.edge}</div>
+      </div>
+    `;
+  });
+
+  document.getElementById("board").innerHTML = html;
+}
+
+loadBoard();
+
+</script>
+
+</body>
+</html>
